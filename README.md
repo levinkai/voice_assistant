@@ -150,7 +150,21 @@ export VOSK_MODEL_PATH="/home/pi/models/vosk-model-small-cn"
 
 ## 6. Whisper 模型
 
-macOS 默认使用 `small` 多语言模型。首次启动时，faster-whisper 会从 Hugging Face 下载模型到 `models/whisper/`；后续直接使用缓存，不需要重复下载。首次下载需要网络连接和足够磁盘空间。
+macOS 默认使用 `small` 多语言模型。首次启动会检查 Hugging Face 缓存；如果模型文件缺失，会从 `Systran/faster-whisper-small` 下载到 `models/whisper/`。本项目通过 `huggingface_hub.snapshot_download()` 显示文件下载进度，然后把本地模型目录交给 CTranslate2 加载。后续直接使用缓存，不需要重复下载。
+
+建议首次运行前单独下载模型，便于观察下载进度，也避免把模型下载时间和麦克风初始化混在一起：
+
+```bash
+python download_whisper_model.py
+```
+
+下载成功后再启动：
+
+```bash
+python voice_assistant.py
+```
+
+日志会明确区分两个阶段：`阶段 1/2` 是模型缓存检查/下载；`阶段 2/2` 是从磁盘加载到 CTranslate2。原先 faster-whisper 内部的自动下载封装会关闭 tqdm 进度条，所以看起来可能长时间停留在初始化日志处；当前实现绕过该封装，直接调用 Hugging Face Hub 的下载接口显示进度。`HF_TOKEN` 是可选项，公开模型通常可以匿名下载；登录主要用于提高请求限额。首次下载需要网络连接和足够磁盘空间。
 
 MacBook Air M 系列当前按 CTranslate2 CPU 路径运行，默认 `int8`。这不是 MLX/Metal 加速。若希望降低延迟，可以把 `WHISPER_MODEL` 改成 `base`；若优先考虑识别效果，可保留 `small`，也可尝试 `medium`（内存和耗时会增加）。
 

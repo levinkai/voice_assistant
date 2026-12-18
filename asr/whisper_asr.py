@@ -12,6 +12,7 @@ import numpy as np
 
 from asr.audio import AudioRecorder
 from asr.base import BaseASR
+from asr.model_downloader import download_whisper_model
 from config import VoiceAssistantConfig
 
 
@@ -44,34 +45,40 @@ class WhisperASR(BaseASR):
         return "cpu"
 
     def _load_model(self, whisper_model_class):
-        self.config.whisper_cache_dir.mkdir(parents=True, exist_ok=True)
         device = self._resolve_device()
         compute_type = self.config.whisper_compute_type
 
-        print("=" * 64)
-        print("正在加载 faster-whisper")
-        print(f"模型           : {self.config.whisper_model}")
-        print(f"设备           : {device}")
-        print(f"计算精度       : {compute_type}")
-        print(f"模型缓存       : {self.config.whisper_cache_dir}")
-        print("首次运行可能需要从 Hugging Face 下载模型。")
-        print("=" * 64)
+        print("=" * 64, flush=True)
+        print("正在初始化 faster-whisper", flush=True)
+        print(f"模型           : {self.config.whisper_model}", flush=True)
+        print(f"设备           : {device}", flush=True)
+        print(f"计算精度       : {compute_type}", flush=True)
+        print(f"模型缓存       : {self.config.whisper_cache_dir}", flush=True)
+        print("阶段 1/2：检查模型缓存并下载缺少的文件……", flush=True)
 
         try:
-            model = whisper_model_class(
+            # 单独使用 huggingface_hub 下载，显示文件级进度条。
+            # 已有的 Hugging Face 缓存会被复用。
+            model_path = download_whisper_model(
                 self.config.whisper_model,
+                self.config.whisper_cache_dir,
+            )
+
+            print("阶段 2/2：正在将模型加载到 CTranslate2……", flush=True)
+            model = whisper_model_class(
+                str(model_path),
                 device=device,
                 compute_type=compute_type,
                 cpu_threads=self.config.whisper_cpu_threads,
-                download_root=str(self.config.whisper_cache_dir),
             )
         except Exception as exc:
             raise RuntimeError(
-                "faster-whisper 模型加载失败。请检查模型名称、网络连接、磁盘空间，"
-                f"以及 CTranslate2 运行环境。原始错误：{exc}"
+                "faster-whisper 初始化失败。请根据上方阶段日志判断是模型下载/缓存问题，"
+                "还是 CTranslate2 模型加载问题。"
+                f"原始错误：{type(exc).__name__}: {exc}"
             ) from exc
 
-        print("✅ faster-whisper 模型加载完成")
+        print("✅ faster-whisper 模型加载完成", flush=True)
         return model
 
     def _transcribe(self, audio: np.ndarray) -> str | None:
